@@ -29,6 +29,7 @@ import {
   SIGNUP_WEEKS_AHEAD,
   childServiceItemOptions,
   serviceGrid,
+  pendingManualEntry,
 } from '../lib/service'
 import { listClassTopics, upsertClassTopic } from '../api/topics'
 import { listPlansRange } from '../api/attendance'
@@ -467,6 +468,14 @@ function removeAssignment(i: number) {
 }
 
 async function saveWeek() {
+  // 手動欄位填了卻沒按「加入」就按儲存：以前會被默默丟掉（12/3 組長實測 1/2 踩到）。
+  // 兩欄都填 → 視同按了加入；只填一半 → 擋下來提醒，不存半套。
+  const pending = pendingManualEntry(manualName.value, manualItem.value)
+  if (pending === 'incomplete') {
+    showFailToast('手動加入還沒填完：請補上老師與項目，或清空後再儲存')
+    return
+  }
+  if (pending === 'ready') addManual()
   editSaving.value = true
   try {
     const weekId = await upsertServiceWeek({
@@ -650,6 +659,13 @@ function removeKidAssignment(i: number) {
 }
 
 async function saveKidRoster() {
+  // 同 saveWeek：手動欄位有選有填卻沒按「加入」，儲存時自動加入；只填一半則提醒
+  const kidPending = pendingManualEntry(kidManualChildId.value, kidManualItem.value)
+  if (kidPending === 'incomplete') {
+    showFailToast('手動加入還沒填完：請選孩子並填寫項目，或清空後再儲存')
+    return
+  }
+  if (kidPending === 'ready') addKidManual()
   kidSaving.value = true
   try {
     const rosterId = await upsertChildRoster({

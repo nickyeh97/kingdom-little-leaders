@@ -11,6 +11,17 @@ export const SERVICE_ITEM_PRESETS = [
   '彈性時間',
 ]
 
+/**
+ * 排班彈窗的「手動加入」欄位在按儲存時的狀態（12/3 修正：沒按「加入」就儲存會默默丟失）。
+ * none＝兩欄都空、照常存；ready＝兩欄都有，視同按了加入；incomplete＝只填一半，要擋下來提醒。
+ */
+export function pendingManualEntry(who: string, item: string): 'none' | 'ready' | 'incomplete' {
+  const a = who.trim()
+  const b = item.trim()
+  if (!a && !b) return 'none'
+  return a && b ? 'ready' : 'incomplete'
+}
+
 /** 服事報名開放範圍：未來 N 次聚會（v9 #9：8 → 12） */
 export const SIGNUP_WEEKS_AHEAD = 12
 

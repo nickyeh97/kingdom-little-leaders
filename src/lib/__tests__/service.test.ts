@@ -9,6 +9,7 @@ import {
   SIGNUP_WEEKS_AHEAD,
   ALL_CLASSES,
   filterByClass,
+  pendingManualEntry,
 } from '../service'
 
 describe('服事排班設定', () => {
@@ -178,5 +179,20 @@ describe('serviceGrid：同工指派換色（v24）', () => {
     expect(rows[0].others).toEqual(['小樂（觀摩）'])
     expect(rows[0].assigned['其他']).toEqual(['小樂（觀摩）'])
     expect(rows[1].others).toEqual([])
+  })
+})
+
+describe('pendingManualEntry：排班彈窗沒按「加入」就儲存（12/3 修正）', () => {
+  it('兩欄都空 → none（照常儲存）', () => {
+    expect(pendingManualEntry('', '')).toBe('none')
+    expect(pendingManualEntry('  ', '　'.trim())).toBe('none')
+  })
+  it('兩欄都有 → ready（視同按了加入，不再默默丟掉）', () => {
+    expect(pendingManualEntry('王老師', '全主責')).toBe('ready')
+  })
+  it('只填一半 → incomplete（擋下來提醒）', () => {
+    expect(pendingManualEntry('王老師', '')).toBe('incomplete')
+    expect(pendingManualEntry('', '助理')).toBe('incomplete')
+    expect(pendingManualEntry('   ', '助理')).toBe('incomplete')
   })
 })
