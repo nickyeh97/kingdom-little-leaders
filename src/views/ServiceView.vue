@@ -29,6 +29,7 @@ import {
   SIGNUP_WEEKS_AHEAD,
   childServiceItemOptions,
   serviceGrid,
+  pendingManualEntry,
 } from '../lib/service'
 import { listClassTopics, upsertClassTopic } from '../api/topics'
 import { listPlansRange } from '../api/attendance'
@@ -212,8 +213,24 @@ const overviewRows = computed(() =>
         item: sg.item,
       })),
     ),
+    dates.flatMap((d) => assignmentsShown(d)),
   ),
 )
+
+/**
+ * 同工指派（v24，師母反饋：報名跟指派分不清楚）：總覽表一併列出「安排」裡排定的人，換色標示。
+ * 可見規則與服事表一致——同工看全部（含草稿）、老師只看已發布；再套可見班別與班別篩選。
+ */
+function assignmentsShown(date: string) {
+  return shownClasses.value.flatMap((g) => {
+    if (!weekVisible(date, g.id)) return []
+    return (weekAt.value.get(`${date}|${g.id}`)?.service_assignments ?? []).map((a) => ({
+      gathering_date: date,
+      teacher_name: a.teacher_name,
+      item: a.item,
+    }))
+  })
+}
 
 async function load() {
   loading.value = true
@@ -451,6 +468,14 @@ function removeAssignment(i: number) {
 }
 
 async function saveWeek() {
+  // 手動欄位填了卻沒按「加入」就按儲存：以前會被默默丟掉（12/3 組長實測 1/2 踩到）。
+  // 兩欄都填 → 視同按了加入；只填一半 → 擋下來提醒，不存半套。
+  const pending = pendingManualEntry(manualName.value, manualItem.value)
+  if (pending === 'incomplete') {
+    showFailToast('手動加入還沒填完：請補上老師與項目，或清空後再儲存')
+    return
+  }
+  if (pending === 'ready') addManual()
   editSaving.value = true
   try {
     const weekId = await upsertServiceWeek({
@@ -634,6 +659,13 @@ function removeKidAssignment(i: number) {
 }
 
 async function saveKidRoster() {
+  // 同 saveWeek：手動欄位有選有填卻沒按「加入」，儲存時自動加入；只填一半則提醒
+  const kidPending = pendingManualEntry(kidManualChildId.value, kidManualItem.value)
+  if (kidPending === 'incomplete') {
+    showFailToast('手動加入還沒填完：請選孩子並填寫項目，或清空後再儲存')
+    return
+  }
+  if (kidPending === 'ready') addKidManual()
   kidSaving.value = true
   try {
     const rosterId = await upsertChildRoster({
@@ -706,6 +738,10 @@ function assignmentLines(w: ServiceWeek): string[] {
       <div class="card">
         <p class="blk-title ov-title">未來 {{ dates.length }} 週報名總覽</p>
         <p class="hint ov-tip">直欄看同一類誰排過、橫列看某週的完整分工與主題；表格可左右滑動</p>
+        <p class="ov-legend">
+          <span class="ov-name">黑字＝老師報名</span>
+          <span class="ov-name ov-assigned">✓ 綠字＝同工已指派（當週服事老師）</span>
+        </p>
         <div class="ov-scroll">
           <table class="ov-table">
             <thead>
@@ -721,12 +757,18 @@ function assignmentLines(w: ServiceWeek): string[] {
                 <th class="ov-th-date">{{ row.date.slice(5).replace('-', '/') }}</th>
                 <td v-for="c in SERVICE_COLUMNS" :key="c">
                   <span v-if="row.cells[c].length === 0" class="ov-empty">—</span>
-                  <span v-for="n in row.cells[c]" :key="n" class="ov-name">{{ n }}</span>
+                  <span v-for="n in row.cells[c]" :key="n" class="ov-name"
+                    :class="{ 'ov-assigned': row.assigned[c].includes(n) }">
+                    <template v-if="row.assigned[c].includes(n)">✓ </template>{{ n }}
+                  </span>
                 </td>
                 <!-- 其他欄（v22）：不屬於四類的報名（如「觀摩」）固定占一欄，不再列在表格下面 -->
                 <td>
                   <span v-if="row.others.length === 0" class="ov-empty">—</span>
-                  <span v-for="n in row.others" :key="n" class="ov-name">{{ n }}</span>
+                  <span v-for="n in row.others" :key="n" class="ov-name"
+                    :class="{ 'ov-assigned': row.assigned['其他'].includes(n) }">
+                    <template v-if="row.assigned['其他'].includes(n)">✓ </template>{{ n }}
+                  </span>
                 </td>
                 <!-- 主題欄（v20）：比照教會原本 Sheet 的「課程安排」欄，一列看完誰服事＋帶什麼 -->
                 <td class="ov-topic">
@@ -1294,6 +1336,21 @@ h2 {
 }
 .ov-empty {
   color: var(--kll-muted);
+}
+/* 同工已指派（v24）：顏色＋粗體＋✓ 三重標示，不只靠顏色（色弱也分得出來） */
+.ov-assigned {
+  color: var(--kll-green-text);
+  font-weight: 700;
+}
+.ov-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+  font-size: 13px;
+}
+.ov-legend .ov-name {
+  display: inline;
 }
 .ov-tip {
   margin: 0 0 8px;

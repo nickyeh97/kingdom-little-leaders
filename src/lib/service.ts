@@ -11,6 +11,17 @@ export const SERVICE_ITEM_PRESETS = [
   '彈性時間',
 ]
 
+/**
+ * 排班彈窗的「手動加入」欄位在按儲存時的狀態（12/3 修正：沒按「加入」就儲存會默默丟失）。
+ * none＝兩欄都空、照常存；ready＝兩欄都有，視同按了加入；incomplete＝只填一半，要擋下來提醒。
+ */
+export function pendingManualEntry(who: string, item: string): 'none' | 'ready' | 'incomplete' {
+  const a = who.trim()
+  const b = item.trim()
+  if (!a && !b) return 'none'
+  return a && b ? 'ready' : 'incomplete'
+}
+
 /** 服事報名開放範圍：未來 N 次聚會（v9 #9：8 → 12） */
 export const SIGNUP_WEEKS_AHEAD = 12
 
@@ -77,6 +88,11 @@ export interface ServiceGridRow {
   cells: Record<ServiceColumn, string[]>
   /** 不屬於四類的報名，進表格的「其他」欄（v22）：「人名（項目）」，與其他欄的「人名（分工）」同一種寫法 */
   others: string[]
+  /**
+   * 同工已指派的格子（v24）：與 cells/others 同樣的人名字串，有在這裡的就是「當週服事老師」，
+   * 畫面上用不同顏色＋✓標示；只報名、還沒被指派的維持黑字。key 為四欄名稱或「其他」。
+   */
+  assigned: Record<ServiceColumn | '其他', string[]>
 }
 
 /** 班別篩選用的特殊值：顯示全部班別 */
@@ -95,9 +111,17 @@ export function filterByClass<T extends { class_group_id: string | number }>(
   return rows.filter((r) => String(r.class_group_id) === classFilter)
 }
 
+type GridEntry = { gathering_date: string; teacher_name: string; item: string }
+
+/**
+ * 總覽表（v11 #10）＋同工指派（v24）：
+ * - signups＝老師自己報名；assignments＝同工在「安排」裡排定的分工（含手動加入、沒報名的人）。
+ * - 同一格同一人只列一次；被指派的排在前面並記進 assigned，好讓畫面換色標示。
+ */
 export function serviceGrid(
   dates: string[],
-  signups: { gathering_date: string; teacher_name: string; item: string }[],
+  signups: GridEntry[],
+  assignments: GridEntry[] = [],
 ): ServiceGridRow[] {
   return dates.map((date) => {
     const cells = Object.fromEntries(SERVICE_COLUMNS.map((c) => [c, [] as string[]])) as Record<
@@ -105,12 +129,27 @@ export function serviceGrid(
       string[]
     >
     const others: string[] = []
-    for (const sg of signups) {
-      if (sg.gathering_date !== date) continue
-      const col = serviceColumnOf(sg.item)
-      if (col) cells[col].push(cellLabel(sg.teacher_name, sg.item))
-      else others.push(`${sg.teacher_name}（${sg.item.trim()}）`)
+    const assigned = Object.fromEntries(
+      [...SERVICE_COLUMNS, '其他'].map((c) => [c, [] as string[]]),
+    ) as Record<ServiceColumn | '其他', string[]>
+
+    const place = (e: GridEntry, isAssigned: boolean) => {
+      if (e.gathering_date !== date) return
+      const col = serviceColumnOf(e.item)
+      const label = col ? cellLabel(e.teacher_name, e.item) : `${e.teacher_name}（${e.item.trim()}）`
+      const list = col ? cells[col] : others
+      const key = col ?? '其他'
+      if (!list.includes(label)) list.push(label)
+      if (isAssigned && !assigned[key].includes(label)) assigned[key].push(label)
     }
-    return { date, cells, others }
+    for (const sg of signups) place(sg, false)
+    for (const a of assignments) place(a, true)
+
+    // 被指派的排前面（穩定排序，其餘維持報名順序）
+    const byAssigned = (key: ServiceColumn | '其他') => (a: string, b: string) =>
+      Number(assigned[key].includes(b)) - Number(assigned[key].includes(a))
+    for (const c of SERVICE_COLUMNS) cells[c].sort(byAssigned(c))
+    others.sort(byAssigned('其他'))
+    return { date, cells, others, assigned }
   })
 }
