@@ -137,3 +137,46 @@ describe('filterByClass（服事頁班別篩選，v21）', () => {
     expect(filterByClass([{ id: 'n', class_group_id: 7 }], '7').map((r) => r.id)).toEqual(['n'])
   })
 })
+
+describe('serviceGrid：同工指派換色（v24）', () => {
+  const d = '2026-12-12'
+  const signups = [
+    { gathering_date: d, teacher_name: '小美', item: '全主責' },
+    { gathering_date: d, teacher_name: '阿光', item: '全主責' },
+    { gathering_date: d, teacher_name: '小恩', item: '助理' },
+  ]
+
+  it('報名又被指派 → 同一格只列一次、記進 assigned 並排到最前面', () => {
+    const [row] = serviceGrid([d], signups, [{ gathering_date: d, teacher_name: '阿光', item: '全主責' }])
+    expect(row.cells['全主責']).toEqual(['阿光', '小美'])
+    expect(row.assigned['全主責']).toEqual(['阿光'])
+  })
+
+  it('只報名沒被指派 → 不在 assigned（畫面維持黑字）', () => {
+    const [row] = serviceGrid([d], signups, [])
+    expect(row.assigned['助理']).toEqual([])
+    expect(row.cells['助理']).toEqual(['小恩'])
+  })
+
+  it('同工直接安排、老師沒報名（手動加入）→ 也會出現在總覽表且標示為指派', () => {
+    const [row] = serviceGrid([d], [], [{ gathering_date: d, teacher_name: '大衛', item: '助教（敬拜）' }])
+    expect(row.cells['助教']).toEqual(['大衛（敬拜）'])
+    expect(row.assigned['助教']).toEqual(['大衛（敬拜）'])
+  })
+
+  it('報名 A 項、被指派 B 項 → 兩格各自呈現（報名黑字、指派綠字）', () => {
+    const [row] = serviceGrid([d], signups, [{ gathering_date: d, teacher_name: '小美', item: '助理' }])
+    expect(row.cells['全主責']).toContain('小美')
+    expect(row.assigned['全主責']).not.toContain('小美')
+    expect(row.assigned['助理']).toEqual(['小美'])
+  })
+
+  it('其他欄的指派也標得出來；別天的指派不會混進來', () => {
+    const rows = serviceGrid([d, '2026-12-19'], [], [
+      { gathering_date: d, teacher_name: '小樂', item: '觀摩' },
+    ])
+    expect(rows[0].others).toEqual(['小樂（觀摩）'])
+    expect(rows[0].assigned['其他']).toEqual(['小樂（觀摩）'])
+    expect(rows[1].others).toEqual([])
+  })
+})
