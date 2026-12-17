@@ -740,7 +740,7 @@ function assignmentLines(w: ServiceWeek): string[] {
         <p class="hint ov-tip">直欄看同一類誰排過、橫列看某週的完整分工與主題；表格可左右滑動</p>
         <p class="ov-legend">
           <span class="ov-name">黑字＝老師報名</span>
-          <span class="ov-name ov-assigned">✓ 綠字＝同工已指派（當週服事老師）</span>
+          <span class="ov-name ov-assigned">✓ 綠字＝服事班表已確認（感謝擺上）</span>
         </p>
         <div class="ov-scroll">
           <table class="ov-table">
