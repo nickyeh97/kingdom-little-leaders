@@ -50,6 +50,24 @@ export function composeTimeText(minutes: number | null, start: string): string {
   return s
 }
 
+/**
+ * 新段落依「開始時間」該插在第幾個位置（v25）。
+ *
+ * 原本新增一律接在最後一段之後，接著時間連動（reflow）把每段的開始時間重算成前一段的結束，
+ * 老師填的開始時間等於沒作用——想在 14:20 插一段，存完永遠跑到最下面。
+ * 現在開始時間＝「要插在哪一段前面」：回傳第一個開始時間 >= 新時間的段落索引，
+ * 之後的段落由時間連動順延。沒填開始時間、或沒有任何段落比它晚 → 接在最後（原行為）。
+ */
+export function insertIndexByStart(segments: { time_text: string }[], start: string): number {
+  const s = normalizeClock(start)
+  if (!s) return segments.length
+  const idx = segments.findIndex((seg) => {
+    const st = parseTimeText(seg.time_text).start
+    return st !== '' && st >= s
+  })
+  return idx === -1 ? segments.length : idx
+}
+
 /** 總時長（分）：加總可解析的分鐘數 */
 export function totalMinutes(texts: string[]): number {
   return texts.reduce((sum, t) => sum + (parseTimeText(t).minutes ?? 0), 0)

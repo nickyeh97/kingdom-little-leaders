@@ -24,6 +24,7 @@ import {
   composeTimeText,
   parseTimeText,
   totalMinutes,
+  insertIndexByStart,
 } from '../lib/lesson'
 import { downloadCsv } from '../lib/csv'
 import { classHasIndex } from '../lib/performance'
@@ -43,11 +44,11 @@ import { classColor } from '../lib/classColor'
 
 const auth = useAuthStore()
 /**
- * 可選聚會日：**近 3 次＋未來 12 次**（v9 #9 修正）。
- * 教案是往前規劃用的，未來開到 12 週；過去只留 3 次供補填「課後執行」，
- * 更早的紀錄走「匯出近一季」而不是把選單拉成半年那麼長。
+ * 可選聚會日：**過去 8 次＋本週起 4 次**（v25；v9 #9 原為近 3＋未來 12）。
+ * 組長裁決：老師回頭補「課後執行」、對照前幾週教了什麼的需求，比往後排三個月常見，
+ * 所以過去多開到 8 次、未來收到 4 次。再早的紀錄走「匯出近一季（12 週）」——那條規則不動（見 pastQuarter）。
  */
-const dates = [...new Set([...recentGatherings(3), ...upcomingGatherings(12)])]
+const dates = [...new Set([...recentGatherings(8), ...upcomingGatherings(4)])]
 const selectedDate = ref(upcomingGathering())
 
 const groups = ref<ClassGroup[]>([])
@@ -318,11 +319,18 @@ async function save() {
       updated_by_name: auth.profile?.display_name ?? '',
     }
     if (editing.value === 'new') {
+      // 依開始時間插入（v25）：原本一律接在最後，再由時間連動把開始時間蓋掉，
+      // 老師填的開始時間等於沒用。現在填 14:20 就插在 14:20 那一段前面，後面的順延。
+      const idx = insertIndexByStart(segments.value, draft.value.start)
+      const at = segments.value[idx]
+      for (const s of segments.value.slice(idx).reverse()) {
+        await updateLessonSegment(s.id, { sort_order: s.sort_order + 1 })
+      }
       await createLessonSegment({
         ...base,
         class_group_id: activeGroup.value,
         gathering_date: selectedDate.value,
-        sort_order: (segments.value[segments.value.length - 1]?.sort_order ?? -1) + 1,
+        sort_order: at ? at.sort_order : (segments.value[segments.value.length - 1]?.sort_order ?? -1) + 1,
       })
     } else if (editing.value) {
       await updateLessonSegment(editing.value.id, base)

@@ -1333,6 +1333,12 @@ h2 {
 .ov-name {
   display: block;
   line-height: 1.5;
+  /* 一位老師一行：名字（含 ✓ 與括號裡的分工）不拆行，欄位不夠寬就讓表格橫捲 */
+  white-space: nowrap;
+}
+/* 主題是整句話，照常折行 */
+.ov-topic .ov-name {
+  white-space: normal;
 }
 .ov-empty {
   color: var(--kll-muted);
