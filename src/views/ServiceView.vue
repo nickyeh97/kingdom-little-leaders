@@ -219,12 +219,15 @@ const overviewRows = computed(() =>
 
 /**
  * 同工指派（v24，師母反饋：報名跟指派分不清楚）：總覽表一併列出「安排」裡排定的人，換色標示。
- * 可見規則與服事表一致——同工看全部（含草稿）、老師只看已發布；再套可見班別與班別篩選。
+ * ✓ 綠字只代表「同工已儲存並發布」的班表（v25 組長裁決）——草稿不算，同工自己看也一樣，
+ * 免得同工在總覽表看到綠字以為已經通知老師了；草稿狀態在下方聚會日卡片的「草稿」標籤看。
+ * 再套可見班別與班別篩選。
  */
 function assignmentsShown(date: string) {
   return shownClasses.value.flatMap((g) => {
-    if (!weekVisible(date, g.id)) return []
-    return (weekAt.value.get(`${date}|${g.id}`)?.service_assignments ?? []).map((a) => ({
+    const w = weekAt.value.get(`${date}|${g.id}`)
+    if (!w?.published) return []
+    return (w.service_assignments ?? []).map((a) => ({
       gathering_date: date,
       teacher_name: a.teacher_name,
       item: a.item,
@@ -1333,6 +1336,12 @@ h2 {
 .ov-name {
   display: block;
   line-height: 1.5;
+  /* 一位老師一行：名字（含 ✓ 與括號裡的分工）不拆行，欄位不夠寬就讓表格橫捲 */
+  white-space: nowrap;
+}
+/* 主題是整句話，照常折行 */
+.ov-topic .ov-name {
+  white-space: normal;
 }
 .ov-empty {
   color: var(--kll-muted);

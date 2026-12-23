@@ -6,6 +6,7 @@ import {
   normalizeClock,
   parseTimeText,
   totalMinutes,
+  insertIndexByStart,
 } from '../lesson'
 
 describe('教案時間工具', () => {
@@ -55,5 +56,30 @@ describe('教案時間工具', () => {
     expect(LESSON_TEMPLATE).toHaveLength(11)
     expect(totalMinutes(LESSON_TEMPLATE.map((t) => `${t.minutes}分鐘`))).toBe(88)
     expect(LESSON_TEMPLATE[0].item).toBe('服事分工')
+  })
+})
+
+describe('insertIndexByStart：新段落依開始時間插入（v25）', () => {
+  const segs = [
+    { time_text: '10分鐘 14:00-14:10' },
+    { time_text: '10分鐘 14:10-14:20' },
+    { time_text: '10分鐘 14:20-14:30' },
+  ]
+  it('填的時間落在中間 → 插在第一個開始時間不早於它的段落前面', () => {
+    expect(insertIndexByStart(segs, '14:15')).toBe(2)
+    expect(insertIndexByStart(segs, '14:05')).toBe(1)
+  })
+  it('剛好等於某段的開始時間 → 插在那一段前面（它往後順延）', () => {
+    expect(insertIndexByStart(segs, '14:20')).toBe(2)
+    expect(insertIndexByStart(segs, '14:00')).toBe(0)
+  })
+  it('比全部都晚、沒填、或無法解析 → 接在最後（原行為）', () => {
+    expect(insertIndexByStart(segs, '15:00')).toBe(3)
+    expect(insertIndexByStart(segs, '')).toBe(3)
+    expect(insertIndexByStart(segs, 'abc')).toBe(3)
+    expect(insertIndexByStart([], '14:00')).toBe(0)
+  })
+  it('接受 1420 這種沒冒號的寫法；沒有時間的段落不參與比較', () => {
+    expect(insertIndexByStart([{ time_text: '信息' }, ...segs], '1420')).toBe(3)
   })
 })
